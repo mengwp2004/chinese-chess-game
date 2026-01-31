@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>中国象棋 - 人机对战</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: "Microsoft YaHei", "SimHei", Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .game-container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            padding: 30px;
+            max-width: 600px;
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 28px;
+        }
+
+        .game-info {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            padding: 10px 15px;
+            background: #f5f5f5;
+            border-radius: 10px;
+        }
+
+        .turn-indicator {
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        .turn-red { color: #e74c3c; }
+        .turn-black { color: #2c3e50; }
+
+        .board-wrapper {
+            position: relative;
+            width: 100%;
+            padding-bottom: 110%;
+            background: #deb887;
+            border: 3px solid #8b4513;
+            border-radius: 5px;
+            overflow: hidden;
+        }
+
+        .board {
+            position: absolute;
+            top: 2%;
+            left: 2%;
+            width: 96%;
+            height: 96%;
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            grid-template-rows: repeat(10, 1fr);
+        }
+
+        .cell {
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+        }
+
+        .cell::before {
+            content: '';
+            position: absolute;
+            background: #8b4513;
+        }
+
+        /* 横线 */
+        .cell::before {
+            width: 100%;
+            height: 2px;
+            top: 50%;
+            left: 0;
+        }
+
+        /* 竖线 - 第一列和最后一列只显示一半 */
+        .cell:nth-child(9n+1)::after {
+            content: '';
+            position: absolute;
+            width: 2px;
+            height: 100%;
+            left: 50%;
+            top: 0;
+            background: #8b4513;
+        }
+
+        .cell:not(:nth-child(9n))::after {
+            content: '';
+            position: absolute;
+            width: 2px;
+            height: 100%;
+            left: 50%;
+            top: 0;
+            background: #8b4513;
+        }
+
+        /* 楚河汉界 */
+        .cell[data-row="4"]::after,
+        .cell[data-row="5"]::after {
+            height: 50%;
+        }
+
+        .cell[data-row="4"]::after {
+            top: 50%;
+        }
+
+        .cell[data-row="5"]::after {
+            height: 50%;
+        }
+
+        /* 楚河汉界文字 */
+        .river-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 24px;
+            color: #8b4513;
+            font-weight: bold;
+            letter-spacing: 20px;
+            pointer-events: none;
+        }
+
+        /* 九宫格斜线 */
+        .cell[data-row="0"][data-col="3"] .diagonal-1,
+        .cell[data-row="0"][data-col="5"] .diagonal-2,
+        .cell[data-row="1"][data-col="4"] .diagonal-1,
+        .cell[data-row="1"][data-col="4"] .diagonal-2,
+        .cell[data-row="2"][data-col="3"] .diagonal-2,
+        .cell[data-row="2"][data-col="5"] .diagonal-1,
+        .cell[data-row="7"][data-col="3"] .diagonal-2,
+        .cell[data-row="7"][data-col="5"] .diagonal-1,
+        .cell[data-row="8"][data-col="4"] .diagonal-1,
+        .cell[data-row="8"][data-col="4"] .diagonal-2,
+        .cell[data-row="9"][data-col="3"] .diagonal-1,
+        .cell[data-row="9"][data-col="5"] .diagonal-2 {
+            position: absolute;
+            width: 2px;
+            height: 141%;
+            background: #8b4513;
+            transform-origin: center;
+        }
+
+        .cell[data-row="0"][data-col="3"] .diagonal-1,
+        .cell[data-row="7"][data-col="5"] .diagonal-1,
+        .cell[data-row="9"][data-col="3"] .diagonal-1 {
+            transform: rotate(45deg);
+        }
+
+        .cell[data-row="0"][data-col="5"] .diagonal-2,
+        .cell[data-row="7"][data-col="3"] .diagonal-2,
+        .cell[data-row="9"][data-col="5"] .diagonal-2 {
+            transform: rotate(-45deg);
+        }
+
+        .piece {
+            width: 85%;
+            height: 85%;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            position: relative;
+            z-index: 10;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.3);
+            transition: transform 0.1s;
+            user-select: none;
+        }
+
+        .piece:hover {
+            transform: scale(1.05);
+        }
+
+        .piece.red {
+            background: radial-gradient(circle at 30% 30%, #fff5f5, #e74c3c);
+            color: #c0392b;
+            border: 2px solid #c0392b;
+        }
+
+        .piece.black {
+            background: radial-gradient(circle at 30% 30%, #4a4a4a, #2c3e50);
+            color: #ecf0f1;
+            border: 2px solid #1a252f;
+        }
+
+        .piece.selected {
+            box-shadow: 0 0 15px 5px #f1c40f;
+            transform: scale(1.1);
+        }
+
+        .valid-move {
+            position: absolute;
+            width: 30%;
+            height: 30%;
+            background: rgba(46, 204, 113, 0.6);
+            border-radius: 50%;
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        .valid-capture {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border: 4px solid #e74c3c;
+            border-radius: 50%;
+            z-index: 5;
+            pointer-events: none;
+            box-sizing: border-box;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+            justify-content: center;
+        }
+
+        button {
+            padding: 12px 24px;
+            font-size: 16px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-weight: bold;
+        }
+
+        .btn-new {
+            background: #3498db;
+            color: white;
+        }
+
+        .btn-new:hover {
+            background: #2980b9;
+        }
+
+        .btn-undo {
+            background: #95a5a6;
+            color: white;
+        }
+
+        .btn-undo:hover {
+            background: #7f8c8d;
+        }
+
+        .status {
+            text-align: center;
+            margin-top: 15px;
+            font-size: 18px;
+            font-weight: bold;
+            min-height: 30px;
+        }
+
+        .check {
+            color: #e74c3c;
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .game-over {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .game-over-content {
+            background: white;
+            padding: 40px 60px;
+            border-radius: 20px;
+            text-align: center;
+        }
+
+        .game-over h2 {
+            font-size: 36px;
+            margin-bottom: 20px;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .difficulty {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            justify-content: center;
+        }
+
+        .difficulty button {
+            padding: 8px 16px;
+            font-size: 14px;
+            background: #ecf0f1;
+            color: #2c3e50;
+        }
+
+        .difficulty button.active {
+            background: #e74c3c;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>🐴 中国象棋 - 人机对战</h1>
+
+        <div class="difficulty">
+            <button onclick="setDifficulty(1)" id="diff1" class="active">简单</button>
+            <button onclick="setDifficulty(2)" id="diff2">中等</button>
+            <button onclick="setDifficulty(3)" id="diff3">困难</button>
+        </div>
+
+        <div class="game-info">
+            <div class="turn-indicator" id="turnIndicator">
+                <span class="turn-red">●</span> 红方走棋
+            </div>
+            <div id="moveCount">步数: 0</div>
+        </div>
+
+        <div class="board-wrapper">
+            <div class="river-text">楚河  汉界</div>
+            <div class="board" id="board"></div>
+        </div>
+
+        <div class="status" id="status"></div>
+
+        <div class="controls">
+            <button class="btn-new" onclick="initGame()">新游戏</button>
+            <button class="btn-undo" onclick="undoMove()">悔棋</button>
+        </div>
+    </div>
+
+    <div class="game-over hidden" id="gameOver">
+        <div class="game-over-content">
+            <h2 id="gameOverText"></h2>
+            <button class="btn-new" onclick="closeGameOver(); initGame();">再来一局</button>
+        </div>
+    </div>
+
+    <script>
+        // 游戏状态
+        let board = [];
+        let selectedPiece = null;
+        let currentTurn = 'red';
+        let moveHistory = [];
+        let moveCount = 0;
+        let difficulty = 1;
+        let gameOver = false;
+
+        // 棋子类型
+        const PIECES = {
+            // 红方
+            R_KING: { name: '帅', color: 'red' },
+            R_ADVISOR: { name: '仕', color: 'red' },
+            R_ELEPHANT: { name: '相', color: 'red' },
+            R_HORSE: { name: '马', color: 'red' },
+            R_CHARIOT: { name: '车', color: 'red' },
+            R_CANNON: { name: '炮', color: 'red' },
+            R_SOLDIER: { name: '兵', color: 'red' },
+            // 黑方
+            B_KING: { name: '将', color: 'black' },
+            B_ADVISOR: { name: '士', color: 'black' },
+            B_ELEPHANT: { name: '象', color: 'black' },
+            B_HORSE: { name: '马', color: 'black' },
+            B_CHARIOT: { name: '车', color: 'black' },
+            B_CANNON: { name: '炮', color: 'black' },
+            B_SOLDIER: { name: '卒', color: 'black' }
+        };
+
+        // 初始棋盘布局
+        const INITIAL_BOARD = [
+            ['B_CHARIOT', 'B_HORSE', 'B_ELEPHANT', 'B_ADVISOR', 'B_KING', 'B_ADVISOR', 'B_ELEPHANT', 'B_HORSE', 'B_CHARIOT'],
+            [null, null, null, null, null, null, null, null, null],
+            [null, 'B_CANNON', null, null, null, null, null, 'B_CANNON', null],
+            ['B_SOLDIER', null, 'B_SOLDIER', null, 'B_SOLDIER', null, 'B_SOLDIER', null, 'B_SOLDIER'],
+            [null, null, null, null, null, null, null, null, null],
+            [null, null, null, null, null, null, null, null, null],
+            ['R_SOLDIER', null, 'R_SOLDIER', null, 'R_SOLDIER', null, 'R_SOLDIER', null, 'R_SOLDIER'],
+            [null, 'R_CANNON', null, null, null, null, null, 'R_CANNON', null],
+            [null, null, null, null, null, null, null, null, null],
+            ['R_CHARIOT', 'R_HORSE', 'R_ELEPHANT', 'R_ADVISOR', 'R_KING', 'R_ADVISOR', 'R_ELEPHANT', 'R_HORSE', 'R_CHARIOT']
+        ];
+
+        // 棋子价值评估
+        const PIECE_VALUES = {
+            'KING': 10000,
+            'CHARIOT': 900,
+            'CANNON': 450,
+            'HORSE': 400,
+            'ELEPHANT': 200,
+            'ADVISOR': 200,
+            'SOLDIER': 100
+        };
+
+        // 初始化游戏
+        function initGame() {
+            board = INITIAL_BOARD.map(row => [...row]);
+            selectedPiece = null;
+            currentTurn = 'red';
+            moveHistory = [];
+            moveCount = 0;
+            gameOver = false;
+            renderBoard();
+            updateStatus();
+        }
+
+        // 渲染棋盘
+        function renderBoard() {
+            const boardEl = document.getElementById('board');
+            boardEl.innerHTML = '';
+
+            for (let row = 0; row < 10; row++) {
+                for (let col = 0; col < 9; col++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.dataset.row = row;
+                    cell.dataset.col = col;
+
+                    // 添加九宫格斜线
+                    if ((row <= 2 && col >= 3 && col <= 5) || (row >= 7 && col >= 3 && col <= 5)) {
+                        if ((row === 0 || row === 7 || row === 9) && (col === 3 || col === 5)) {
+                            const diagonal = document.createElement('div');
+                            diagonal.className = col === 3 ? 'diagonal-1' : 'diagonal-2';
+                            cell.appendChild(diagonal);
+                        }
+                        if (row === 1 || row === 8) {
+                            const diagonal1 = document.createElement('div');
+                            diagonal1.className = 'diagonal-1';
+                            cell.appendChild(diagonal1);
+                            const diagonal2 = document.createElement('div');
+                            diagonal2.className = 'diagonal-2';
+                            cell.appendChild(diagonal2);
+                        }
+                    }
+
+                    const piece = board[row][col];
+                    if (piece) {
+                        const pieceEl = document.createElement('div');
+                        const pieceData = PIECES[piece];
+                        pieceEl.className = `piece ${pieceData.color}`;
+                        pieceEl.textContent = pieceData.name;
+                        if (selectedPiece && selectedPiece.row === row && selectedPiece.col === col) {
+                            pieceEl.classList.add('selected');
+                        }
+                        cell.appendChild(pieceEl);
+                    }
+
+                    cell.addEventListener('click', () => handleCellClick(row, col));
+                    boardEl.appendChild(cell);
+                }
+            }
+
+            // 显示有效移动
+            if (selectedPiece) {
+                const validMoves = getValidMoves(selectedPiece.row, selectedPiece.col);
+                validMoves.forEach(move => {
+                    const cellIndex = move.row * 9 + move.col;
+                    const cell = boardEl.children[cellIndex];
+                    const indicator = document.createElement('div');
+                    if (board[move.row][move.col]) {
+                        indicator.className = 'valid-capture';
+                    } else {
+                        indicator.className = 'valid-move';
+                    }
+                    cell.appendChild(indicator);
+                });
+            }
+        }
+
+        // 处理点击
+        function handleCellClick(row, col) {
+            if (gameOver || currentTurn !== 'red') return;
+
+            const piece = board[row][col];
+
+            if (selectedPiece) {
+                const validMoves = getValidMoves(selectedPiece.row, selectedPiece.col);
+                const isValidMove = validMoves.some(m => m.row === row && m.col === col);
+
+                if (isValidMove) {
+                    makeMove(selectedPiece.row, selectedPiece.col, row, col);
+                    selectedPiece = null;
+
+                    if (!gameOver) {
+                        setTimeout(aiMove, 500);
+                    }
+                } else if (piece && PIECES[piece].color === 'red') {
+                    selectedPiece = { row, col };
+                } else {
+                    selectedPiece = null;
+                }
+            } else if (piece && PIECES[piece].color === 'red') {
+                selectedPiece = { row, col };
+            }
+
+            renderBoard();
+        }
+
+        // 获取有效移动
+        function getValidMoves(row, col, testBoard = board) {
+            const piece = testBoard[row][col];
+            if (!piece) return [];
+
+            const pieceType = piece.split('_')[1];
+            const color = PIECES[piece].color;
+            let moves = [];
+
+            switch (pieceType) {
+                case 'KING':
+                    moves = getKingMoves(row, col, color, testBoard);
+                    break;
+                case 'ADVISOR':
+                    moves = getAdvisorMoves(row, col, color, testBoard);
+                    break;
+                case 'ELEPHANT':
+                    moves = getElephantMoves(row, col, color, testBoard);
+                    break;
+                case 'HORSE':
+                    moves = getHorseMoves(row, col, color, testBoard);
+                    break;
+                case 'CHARIOT':
+                    moves = getChariotMoves(row, col, color, testBoard);
+                    break;
+                case 'CANNON':
+                    moves = getCannonMoves(row, col, color, testBoard);
+                    break;
+                case 'SOLDIER':
+                    moves = getSoldierMoves(row, col, color, testBoard);
+                    break;
+            }
+
+            // 过滤掉会让己方被将军的移动
+            return moves.filter(move => {
+                const newBoard = simulateMove(testBoard, row, col, move.row, move.col);
+                return !isInCheck(color, newBoard);
+            });
+        }
+
+        // 将/帅移动
+        function getKingMoves(row, col, color, testBoard) {
+            const moves = [];
+            const directions = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+            const palace = color === 'red' ? { minRow: 7, maxRow: 9 } : { minRow: 0, maxRow: 2 };
+
+            for (const [dr, dc] of directions) {
+                const newRow = row + dr;
+                const newCol = col + dc;
+                if (newRow >= palace.minRow && newRow <= palace.maxRow &&
+                    newCol >= 3 && newCol <= 5) {
+                    if (canMoveTo(newRow, newCol, color, testBoard)) {
+                        moves.push({ row: newRow, col: newCol });
+                    }
+                }
+            }
+
+            // 飞将规则
+            const enemyKing = color === 'red' ? 'B_KING' : 'R_KING';
+            for (let r = 0; r < 10; r++) {
+                if (testBoard[r][col] === enemyKing) {
+                    let blocked = false;
+                    const minR = Math.min(row, r);
+                    const maxR = Math.max(row, r);
+                    for (let checkR = minR + 1; checkR < maxR; checkR++) {
+                        if (testBoard[checkR][col]) {
+                            blocked = true;
+                            break;
+                        }
+                    }
+                    if (!blocked) {
+                        moves.push({ row: r, col: col });
+                    }
+                    break;
+                }
+            }
+
+            return moves;
+        }
+
+        // 士/仕移动
+        function getAdvisorMoves(row, col, color, testBoard) {
+            const moves = [];
+            const directions = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+            const palace = color === 'red' ? { minRow: 7, maxRow: 9 } : { minRow: 0, maxRow: 2 };
+
+            for (const [dr, dc] of directions) {
+                const newRow = row + dr;
+                const newCol = col + dc;
+                if (newRow >= palace.minRow && newRow <= palace.maxRow &&
+                    newCol >= 3 && newCol <= 5) {
+                    if (canMoveTo(newRow, newCol, color, testBoard)) {
+                        moves.push({ row: newRow, col: newCol });
+                    }
+                }
+            }
+
+            return moves;
+        }
+
+        // 象/相移动
+        function getElephantMoves(row, col, color, testBoard) {
+            const moves = [];
+            const directions = [[2, 2, 1, 1], [2, -2, 1, -1], [-2, 2, -1, 1], [-2, -2, -1, -1]];
+            const boundary = color === 'red' ? 5 : 4;
+
+            for (const [dr, dc, blockR, blockC] of directions) {
+                const newRow = row + dr;
+                const newCol = col + dc;
+                const blockRow = row + blockR;
+                const blockCol = col + blockC;
+
+                if ((color === 'red' && newRow >= boundary) || (color === 'black' && newRow <= boundary)) {
+                    if (newRow >= 0 && newRow < 10 && newCol >= 0 && newCol < 9) {
+                        if (!testBoard[blockRow][blockCol] && canMoveTo(newRow, newCol, color, testBoard)) {
+                            moves.push({ row: newRow, col: newCol });
+                        }
+                    }
+                }
+            }
+
+            return moves;
+        }
+
+        // 马移动
+        function getHorseMoves(row, col, color, testBoard) {
+            const moves = [];
+            const directions = [
+                [2, 1, 1, 0], [2, -1, 1, 0],
+                [-2, 1, -1, 0], [-2, -1, -1, 0],
+                [1, 2, 0, 1], [-1, 2, 0, 1],
+                [1, -2, 0, -1], [-1, -2, 0, -1]
+            ];
+
+            for (const [dr, dc, blockR, blockC] of directions) {
+                const newRow = row + dr;
+                const newCol = col + dc;
+                const blockRow = row + blockR;
+                const blockCol = col + blockC;
+
+                if (newRow >= 0 && newRow < 10 && newCol >= 0 && newCol < 9) {
+                    if (!testBoard[blockRow][blockCol] && canMoveTo(newRow, newCol, color, testBoard)) {
+                        moves.push({ row: newRow, col: newCol });
+                    }
+                }
+            }
+
+            return moves;
+        }
+
+        // 车移动
+        function getChariotMoves(row, col, color, testBoard) {
+            const moves = [];
+            const directions = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+
+            for (const [dr, dc] of directions) {
+                let newRow = row + dr;
+                let newCol = col + dc;
+
+                while (newRow >= 0 && newRow < 10 && newCol >= 0 && newCol < 9) {
+                    if (!testBoard[newRow][newCol]) {
+                        moves.push({ row: newRow, col: newCol });
+                    } else {
+                        if (PIECES[testBoard[newRow][newCol]].color !== color) {
+                            moves.push({ row: newRow, col: newCol });
+                        }
+                        break;
+                    }
+                    newRow += dr;
+                    newCol += dc;
+                }
+            }
+
+            return moves;
+        }
+
+        // 炮移动
+        function getCannonMoves(row, col, color, testBoard) {
+            const moves = [];
+            const directions = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+
+            for (const [dr, dc] of directions) {
+                let newRow = row + dr;
+                let newCol = col + dc;
+                let jumped = false;
+
+                while (newRow >= 0 && newRow < 10 && newCol >= 0 && newCol < 9) {
+                    if (!testBoard[newRow][newCol]) {
+                        if (!jumped) {
+                            moves.push({ row: newRow, col: newCol });
+                        }
+                    } else {
+                        if (!jumped) {
+                            jumped = true;
+                        } else {
+                            if (PIECES[testBoard[newRow][newCol]].color !== color) {
+                                moves.push({ row: newRow, col: newCol });
+                            }
+                            break;
+                        }
+                    }
+                    newRow += dr;
+                    newCol += dc;
+                }
+            }
+
+            return moves;
+        }
+
+        // 兵/卒移动
+        function getSoldierMoves(row, col, color, testBoard) {
+            const moves = [];
+            const forward = color === 'red' ? -1 : 1;
+            const crossed = color === 'red' ? row <= 4 : row >= 5;
+
+            // 向前
+            const newRow = row + forward;
+            if (newRow >= 0 && newRow < 10 && canMoveTo(newRow, col, color, testBoard)) {
+                moves.push({ row: newRow, col: col });
+            }
+
+            // 过河后可以左右移动
+            if (crossed) {
+                if (col > 0 && canMoveTo(row, col - 1, color, testBoard)) {
+                    moves.push({ row: row, col: col - 1 });
+                }
+                if (col < 8 && canMoveTo(row, col + 1, color, testBoard)) {
+                    moves.push({ row: row, col: col + 1 });
+                }
+            }
+
+            return moves;
+        }
+
+        // 检查是否可以移动到目标位置
+        function canMoveTo(row, col, color, testBoard) {
+            const target = testBoard[row][col];
+            if (!target) return true;
+            return PIECES[target].color !== color;
+        }
+
+        // 模拟移动
+        function simulateMove(testBoard, fromRow, fromCol, toRow, toCol) {
+            const newBoard = testBoard.map(row => [...row]);
+            newBoard[toRow][toCol] = newBoard[fromRow][fromCol];
+            newBoard[fromRow][fromCol] = null;
+            return newBoard;
+        }
+
+        // 检查是否被将军
+        function isInCheck(color, testBoard = board) {
+            const king = color === 'red' ? 'R_KING' : 'B_KING';
+            let kingPos = null;
+
+            for (let r = 0; r < 10; r++) {
+                for (let c = 0; c < 9; c++) {
+                    if (testBoard[r][c] === king) {
+                        kingPos = { row: r, col: c };
+                        break;
+                    }
+                }
+                if (kingPos) break;
+            }
+
+            if (!kingPos) return true;
+
+            const enemyColor = color === 'red' ? 'black' : 'red';
+            for (let r = 0; r < 10; r++) {
+                for (let c = 0; c < 9; c++) {
+                    const piece = testBoard[r][c];
+                    if (piece && PIECES[piece].color === enemyColor) {
+                        const moves = getRawMoves(r, c, testBoard);
+                        if (moves.some(m => m.row === kingPos.row && m.col === kingPos.col)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        // 获取原始移动（不考虑将军）
+        function getRawMoves(row, col, testBoard) {
+            const piece = testBoard[row][col];
+            if (!piece) return [];
+
+            const pieceType = piece.split('_')[1];
+            const color = PIECES[piece].color;
+
+            switch (pieceType) {
+                case 'KING': return getKingMoves(row, col, color, testBoard);
+                case 'ADVISOR': return getAdvisorMoves(row, col, color, testBoard);
+                case 'ELEPHANT': return getElephantMoves(row, col, color, testBoard);
+                case 'HORSE': return getHorseMoves(row, col, color, testBoard);
+                case 'CHARIOT': return getChariotMoves(row, col, color, testBoard);
+                case 'CANNON': return getCannonMoves(row, col, color, testBoard);
+                case 'SOLDIER': return getSoldierMoves(row, col, color, testBoard);
+                default: return [];
+            }
+        }
+
+        // 执行移动
+        function makeMove(fromRow, fromCol, toRow, toCol) {
+            const piece = board[fromRow][fromCol];
+            const captured = board[toRow][toCol];
+
+            moveHistory.push({
+                from: { row: fromRow, col: fromCol },
+                to: { row: toRow, col: toCol },
+                piece: piece,
+                captured: captured,
+                turn: currentTurn
+            });
+
+            board[toRow][toCol] = piece;
+            board[fromRow][fromCol] = null;
+            moveCount++;
+
+            currentTurn = currentTurn === 'red' ? 'black' : 'red';
+            updateStatus();
+            renderBoard();
+
+            // 检查游戏结束
+            checkGameOver();
+        }
+
+        // AI 移动
+        function aiMove() {
+            if (gameOver) return;
+
+            const depth = difficulty;
+            const bestMove = minimax(board, depth, -Infinity, Infinity, true, 'black');
+
+            if (bestMove.move) {
+                makeMove(bestMove.move.from.row, bestMove.move.from.col, bestMove.move.to.row, bestMove.move.to.col);
+            } else {
+                // AI 无路可走
+                endGame('red');
+            }
+        }
+
+        // Minimax 算法
+        function minimax(testBoard, depth, alpha, beta, isMaximizing, color) {
+            if (depth === 0) {
+                return { score: evaluateBoard(testBoard) };
+            }
+
+            const currentColor = isMaximizing ? 'black' : 'red';
+            const moves = getAllMoves(testBoard, currentColor);
+
+            if (moves.length === 0) {
+                if (isInCheck(currentColor, testBoard)) {
+                    return { score: isMaximizing ? -100000 : 100000 };
+                }
+                return { score: 0 };
+            }
+
+            let bestMove = null;
+
+            if (isMaximizing) {
+                let maxScore = -Infinity;
+                for (const move of moves) {
+                    const newBoard = simulateMove(testBoard, move.from.row, move.from.col, move.to.row, move.to.col);
+                    const result = minimax(newBoard, depth - 1, alpha, beta, false, 'red');
+                    if (result.score > maxScore) {
+                        maxScore = result.score;
+                        bestMove = move;
+                    }
+                    alpha = Math.max(alpha, result.score);
+                    if (beta <= alpha) break;
+                }
+                return { score: maxScore, move: bestMove };
+            } else {
+                let minScore = Infinity;
+                for (const move of moves) {
+                    const newBoard = simulateMove(testBoard, move.from.row, move.from.col, move.to.row, move.to.col);
+                    const result = minimax(newBoard, depth - 1, alpha, beta, true, 'black');
+                    if (result.score < minScore) {
+                        minScore = result.score;
+                        bestMove = move;
+                    }
+                    beta = Math.min(beta, result.score);
+                    if (beta <= alpha) break;
+                }
+                return { score: minScore, move: bestMove };
+            }
+        }
+
+        // 获取所有可能的移动
+        function getAllMoves(testBoard, color) {
+            const moves = [];
+            for (let r = 0; r < 10; r++) {
+                for (let c = 0; c < 9; c++) {
+                    const piece = testBoard[r][c];
+                    if (piece && PIECES[piece].color === color) {
+                        const validMoves = getValidMoves(r, c, testBoard);
+                        for (const move of validMoves) {
+                            moves.push({ from: { row: r, col: c }, to: move });
+                        }
+                    }
+                }
+            }
+            return moves;
+        }
+
+        // 评估棋盘
+        function evaluateBoard(testBoard) {
+            let score = 0;
+
+            for (let r = 0; r < 10; r++) {
+                for (let c = 0; c < 9; c++) {
+                    const piece = testBoard[r][c];
+                    if (piece) {
+                        const pieceType = piece.split('_')[1];
+                        const value = PIECE_VALUES[pieceType];
+                        const positionBonus = getPositionBonus(piece, r, c);
+
+                        if (PIECES[piece].color === 'black') {
+                            score += value + positionBonus;
+                        } else {
+                            score -= value + positionBonus;
+                        }
+                    }
+                }
+            }
+
+            return score;
+        }
+
+        // 位置加成
+        function getPositionBonus(piece, row, col) {
+            const pieceType = piece.split('_')[1];
+            let bonus = 0;
+
+            if (pieceType === 'SOLDIER') {
+                // 过河兵价值增加
+                if (PIECES[piece].color === 'black' && row > 4) {
+                    bonus += 50 + (row - 5) * 20;
+                } else if (PIECES[piece].color === 'red' && row < 5) {
+                    bonus += 50 + (4 - row) * 20;
+                }
+                // 靠近中路的兵价值更高
+                if (col >= 3 && col <= 5) {
+                    bonus += 20;
+                }
+            }
+
+            if (pieceType === 'CANNON' || pieceType === 'CHARIOT') {
+                // 控制中路
+                if (col === 4) {
+                    bonus += 20;
+                }
+            }
+
+            return bonus;
+        }
+
+        // 悔棋
+        function undoMove() {
+            if (moveHistory.length < 2 || gameOver) return;
+
+            // 撤销两步（AI 和玩家各一步）
+            for (let i = 0; i < 2; i++) {
+                const lastMove = moveHistory.pop();
+                if (lastMove) {
+                    board[lastMove.from.row][lastMove.from.col] = lastMove.piece;
+                    board[lastMove.to.row][lastMove.to.col] = lastMove.captured;
+                    moveCount--;
+                }
+            }
+
+            currentTurn = 'red';
+            selectedPiece = null;
+            updateStatus();
+            renderBoard();
+        }
+
+        // 检查游戏结束
+        function checkGameOver() {
+            const moves = getAllMoves(board, currentTurn);
+
+            if (moves.length === 0) {
+                if (isInCheck(currentTurn)) {
+                    endGame(currentTurn === 'red' ? 'black' : 'red');
+                } else {
+                    // 困毙（无子可走但未被将军）
+                    endGame(currentTurn === 'red' ? 'black' : 'red');
+                }
+            }
+        }
+
+        // 结束游戏
+        function endGame(winner) {
+            gameOver = true;
+            const gameOverEl = document.getElementById('gameOver');
+            const gameOverText = document.getElementById('gameOverText');
+
+            if (winner === 'red') {
+                gameOverText.innerHTML = '<span style="color: #e74c3c;">🎉 红方胜利！</span>';
+            } else {
+                gameOverText.innerHTML = '<span style="color: #2c3e50;">🎉 黑方胜利！</span>';
+            }
+
+            gameOverEl.classList.remove('hidden');
+        }
+
+        function closeGameOver() {
+            document.getElementById('gameOver').classList.add('hidden');
+        }
+
+        // 更新状态
+        function updateStatus() {
+            const turnIndicator = document.getElementById('turnIndicator');
+            const moveCountEl = document.getElementById('moveCount');
+            const statusEl = document.getElementById('status');
+
+            if (currentTurn === 'red') {
+                turnIndicator.innerHTML = '<span class="turn-red">●</span> 红方走棋';
+            } else {
+                turnIndicator.innerHTML = '<span class="turn-black">●</span> 黑方思考中...';
+            }
+
+            moveCountEl.textContent = `步数: ${Math.floor(moveCount / 2)}`;
+
+            if (isInCheck(currentTurn)) {
+                statusEl.innerHTML = '<span class="check">⚠️ 将军！</span>';
+            } else {
+                statusEl.innerHTML = '';
+            }
+        }
+
+        // 设置难度
+        function setDifficulty(level) {
+            difficulty = level;
+            document.getElementById('diff1').classList.toggle('active', level === 1);
+            document.getElementById('diff2').classList.toggle('active', level === 2);
+            document.getElementById('diff3').classList.toggle('active', level === 3);
+            initGame();
+        }
+
+        // 启动游戏
+        initGame();
+    </script>
+</body>
+</html>
